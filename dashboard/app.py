@@ -1,7 +1,12 @@
+import os
+from dotenv import load_dotenv
 import streamlit as st
 import pandas as pd
 import plotly.express as px
 import snowflake.connector
+
+# Load environment variables
+load_dotenv()
 
 # Streamlit page setup
 st.set_page_config(page_title="Job Analytics Dashboard", layout="wide")
@@ -9,24 +14,59 @@ st.title("📊 Job Analytics Dashboard (Snowflake + Plotly)")
 
 # Snowflake config
 config = {
-    "user": "bodkhevj",
-    "password": "JayeshShete@1512",
-    "account": "FECHZKS-MI93361",
-    "warehouse": "PROJECT_WH",
-    "database": "JOBS_DB",
-    "schema": "JOBS_SCHEMA"
+    "user": os.getenv("SNOWFLAKE_USER", ""),
+    "password": os.getenv("SNOWFLAKE_PASSWORD", ""),
+    "account": os.getenv("SNOWFLAKE_ACCOUNT", ""),
+    "warehouse": os.getenv("SNOWFLAKE_WAREHOUSE", ""),
+    "database": os.getenv("SNOWFLAKE_DATABASE", ""),
+    "schema": os.getenv("SNOWFLAKE_SCHEMA", "")
 }
 
 # Connect to Snowflake
 @st.cache_resource
 def connect_snowflake():
-    return snowflake.connector.connect(**config)
+    try:
+        return snowflake.connector.connect(**config)
+    except Exception as e:
+        st.sidebar.warning(f"⚠️ Snowflake Connection Failed: {str(e)[:100]}...")
+        st.sidebar.info("💡 Running in local Mock/Demo Data Mode for preview.")
+        return None
 
 conn = connect_snowflake()
 
 # Run SQL query and return DataFrame
 @st.cache_data(ttl=300)
 def run_query(query):
+    if conn is None:
+        # Return mock data based on query structure to ensure the dashboard still loads
+        q_lower = query.lower()
+        if "job_posting_trends" in q_lower:
+            return pd.DataFrame({
+                "POSTING_MONTH": pd.date_range(start="2025-01-01", periods=12, freq="ME").strftime("%Y-%m"),
+                "JOB_COUNT": [4200, 4500, 4900, 5300, 5800, 6200, 6000, 5900, 6400, 6800, 7100, 7500]
+            })
+        elif "company_job_counts" in q_lower:
+            return pd.DataFrame({
+                "COMPANY": ["Google", "Amazon", "Microsoft", "Meta", "TCS", "Accenture", "Infosys", "Netflix", "Apple", "Salesforce"],
+                "JOB_COUNT": [2850, 2420, 2100, 1850, 1600, 1420, 1150, 980, 850, 720]
+            })
+        elif "industry_analysis" in q_lower:
+            return pd.DataFrame({
+                "INDUSTRY": ["Information Technology", "Financial Services", "Healthcare", "E-commerce", "Education", "Manufacturing", "Entertainment", "Retail", "Telecommunications", "Automotive"],
+                "JOB_COUNT": [8400, 6200, 5800, 4900, 3200, 2800, 2400, 2100, 1800, 1500]
+            })
+        elif "remote_flag" in q_lower:
+            return pd.DataFrame({
+                "WORK_TYPE": ["Remote", "On-site"],
+                "JOB_COUNT": [29250, 35750]
+            })
+        elif "experience_level" in q_lower:
+            return pd.DataFrame({
+                "EXPERIENCE_LEVEL": ["Entry-level", "Mid-level", "Senior-level", "Director / Executive"],
+                "JOB_COUNT": [15000, 30000, 18000, 2000]
+            })
+        return pd.DataFrame()
+
     cur = conn.cursor()
     try:
         cur.execute(query)
@@ -91,4 +131,5 @@ fig5 = px.bar(experience_df, x='JOB_COUNT', y='EXPERIENCE_LEVEL', orientation='h
 st.plotly_chart(fig5, use_container_width=True)
 
 # Close connection on app exit
-conn.close()
+if conn is not None:
+    conn.close()

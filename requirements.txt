@@ -7,3 +7,4 @@ seaborn
 ipython-sql
 streamlit
 plotly
+python-dotenv
